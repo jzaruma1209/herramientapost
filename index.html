@@ -149,7 +149,7 @@
 
 <div class="edicion hidden" id="barraEdicion">
   <div class="e-in">
-    <b>✏️ Estás modificando · al guardar se descarga el index.html nuevo</b>
+    <b>✏️ Estás modificando · al guardar, todos lo verán</b>
     <div>
       <button class="btn ghost sm" id="btnCancelar">Cancelar</button>
       <button class="btn green sm" id="btnGuardar">💾 Guardar cambios</button>
@@ -220,127 +220,20 @@
 
 <div id="toast"></div>
 
-<!-- ===== CONTENIDO: lo cambia el botón Modificar (también puedes editarlo a mano) ===== -->
-<script type="application/json" id="contenido">
-{
- "texto": "",
- "fotos": [],
- "version": "inicio",
- "codigoHash": "d29e376f51f342848f181805f86278c33d768051e552dd854b37ceb4268cbca6",
- "grupos": [
-  {
-   "id": "147915589285845",
-   "url": "https://www.facebook.com/groups/147915589285845/",
-   "nombre": "Grupo 1"
-  },
-  {
-   "id": "2100010610375439",
-   "url": "https://www.facebook.com/groups/2100010610375439/",
-   "nombre": "Grupo 2"
-  },
-  {
-   "id": "1097893880807172",
-   "url": "https://www.facebook.com/groups/1097893880807172/",
-   "nombre": "Grupo 3"
-  },
-  {
-   "id": "1087111979789055",
-   "url": "https://www.facebook.com/groups/1087111979789055/",
-   "nombre": "Grupo 4"
-  },
-  {
-   "id": "801817642140681",
-   "url": "https://www.facebook.com/groups/801817642140681/",
-   "nombre": "Grupo 5"
-  },
-  {
-   "id": "2005384513618820",
-   "url": "https://www.facebook.com/groups/2005384513618820/",
-   "nombre": "Grupo 6"
-  },
-  {
-   "id": "243773195645690",
-   "url": "https://www.facebook.com/groups/243773195645690/",
-   "nombre": "Grupo 7"
-  },
-  {
-   "id": "393636874306165",
-   "url": "https://www.facebook.com/groups/393636874306165/",
-   "nombre": "Grupo 8"
-  },
-  {
-   "id": "2623557377969644",
-   "url": "https://www.facebook.com/groups/2623557377969644/",
-   "nombre": "Grupo 9"
-  },
-  {
-   "id": "292348085095243",
-   "url": "https://www.facebook.com/groups/292348085095243/",
-   "nombre": "Grupo 10"
-  },
-  {
-   "id": "328611014392527",
-   "url": "https://www.facebook.com/groups/328611014392527/",
-   "nombre": "Grupo 11"
-  },
-  {
-   "id": "840065096865474",
-   "url": "https://www.facebook.com/groups/840065096865474/",
-   "nombre": "Grupo 12"
-  },
-  {
-   "id": "3510931072264569",
-   "url": "https://www.facebook.com/groups/3510931072264569/",
-   "nombre": "Grupo 13"
-  },
-  {
-   "id": "765635513784492",
-   "url": "https://www.facebook.com/groups/765635513784492/",
-   "nombre": "Grupo 14"
-  },
-  {
-   "id": "2085320431752559",
-   "url": "https://www.facebook.com/groups/2085320431752559/",
-   "nombre": "Grupo 15"
-  },
-  {
-   "id": "572832539983883",
-   "url": "https://www.facebook.com/groups/572832539983883/",
-   "nombre": "Grupo 16"
-  },
-  {
-   "id": "165801737381199",
-   "url": "https://www.facebook.com/groups/165801737381199/",
-   "nombre": "Grupo 17"
-  },
-  {
-   "id": "315297418802450",
-   "url": "https://www.facebook.com/groups/315297418802450/",
-   "nombre": "Grupo 18"
-  },
-  {
-   "id": "559301451739679",
-   "url": "https://www.facebook.com/groups/559301451739679/",
-   "nombre": "Grupo 19"
-  },
-  {
-   "id": "372622093627807",
-   "url": "https://www.facebook.com/groups/372622093627807/",
-   "nombre": "Grupo 20"
-  }
- ]
-}
-</script>
-
 <script>
 'use strict';
 {
-// Copia exacta del archivo, para generar el index.html nuevo al guardar
-const FUENTE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const FABRICA = JSON.parse(document.getElementById('contenido').textContent);
+// La publicación, las fotos y los grupos viven en Supabase (los ve todo el que abre el link).
+// El avance de cada persona se guarda solo en su navegador.
+const SB_URL = 'https://wpbjbcabnfbfelwbhwgu.supabase.co';
+const SB_KEY = 'sb_publishable_5vi_53DOQ9NNxr5Ug8iQ_w_vf0JOZPt';
+const FN_URL = SB_URL + '/functions/v1/publicador-guardar';
+const FABRICA = { texto: '', fotos: [], grupos: [], version: '' };
 
 const $ = s => document.querySelector(s);
 const LS_PROG = 'publicador-progreso-v1';
+const LS_CACHE = 'publicador-contenido-cache-v1';
+let cargando = true;
 const esComputadora = () => matchMedia('(min-width: 900px) and (pointer: fine)').matches;
 const esCelular = () => matchMedia('(pointer: coarse)').matches;
 
@@ -536,32 +429,39 @@ function salirAdmin() {
   if (admin) admin.fotos.forEach(f => { if (f.blob) URL.revokeObjectURL(f.preview); });
   admin = null; render();
 }
+async function llamarServidor(datos, archivos = []) {
+  const fd = new FormData();
+  fd.append('datos', JSON.stringify(datos));
+  for (const [nombre, blob] of archivos) fd.append(nombre, blob, nombre + '.jpg');
+  const r = await fetch(FN_URL, { method: 'POST', headers: { apikey: SB_KEY }, body: fd });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo conectar');
+  return j;
+}
 async function guardarCambios() {
   const btn = $('#btnGuardar');
-  btn.disabled = true; btn.textContent = 'Preparando…';
+  btn.disabled = true; btn.textContent = 'Guardando…';
   try {
-    const fotos = [];
-    for (const f of admin.fotos) fotos.push(f.url || await aDataUrl(f.blob));
+    const archivos = [];
+    const fotos = admin.fotos.map((f, i) => {
+      if (f.url) return { url: f.url };
+      const nombre = 'foto' + i; archivos.push([nombre, f.blob]); return { archivo: nombre };
+    });
     const nuevoCodigo = $('#nuevoCodigo').value.trim();
-    const nuevo = {
+    const res = await llamarServidor({
+      accion: 'guardar',
+      codigo: admin.codigo,
+      nuevoCodigo,
       texto: $('#pubEdit').value,
       fotos,
-      version: Date.now().toString(36),
-      codigoHash: nuevoCodigo ? await sha256(nuevoCodigo) : contenido.codigoHash,
       grupos: admin.grupos.map(g => ({ id: g.id, url: g.url, nombre: (g.nombre || '').trim() || 'Grupo' }))
-    };
-    const json = JSON.stringify(nuevo, null, 1).replace(/<\//g, '<\\/');
-    const html = FUENTE.replace(/(<script type="application\/json" id="contenido">)[\s\S]*?(<\/script>)/, (m, a, b) => `${a}\n${json}\n${b}`);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    a.download = 'index.html';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, archivos);
     salirAdmin();
-    aplicarContenido(nuevo);   // vista previa en tu pantalla
-    toast('⬇️ Se descargó index.html. Súbelo a GitHub para que todos lo vean.');
+    escribir(LS_CACHE, res.contenido);
+    aplicarContenido(res.contenido);
+    toast('✅ Guardado. Todos los que abran el link ya lo ven.');
   } catch (e) {
-    toast('⚠️ No se pudo preparar el archivo', 'warn');
+    toast('⚠️ ' + (e.message || 'No se pudo guardar'), 'warn');
   } finally {
     btn.disabled = false; btn.textContent = '💾 Guardar cambios';
   }
@@ -604,7 +504,7 @@ function render() {
   $('#pubVer').classList.toggle('hidden', ed);
   $('#btnCopiarTexto').classList.toggle('hidden', ed);
   const pv = $('#pubVer');
-  pv.textContent = contenido.texto || 'Todavía no hay publicación';
+  pv.textContent = contenido.texto || (cargando ? 'Cargando…' : 'Todavía no hay publicación');
   pv.classList.toggle('vacio', !contenido.texto);
   renderTotal(); renderProgreso(); renderFotos(); renderLista(); renderAccion();
 }
@@ -771,23 +671,38 @@ $('#formCodigo').addEventListener('submit', async e => {
   if (!codigo) return;
   const btn = $('#btnEntrar'); btn.disabled = true; btn.textContent = '…';
   try {
-    if (await sha256(codigo) === contenido.codigoHash) {
-      modal.classList.add('hidden');
-      entrarAdmin(codigo);
-    } else {
-      await new Promise(r => setTimeout(r, 800));
-      $('#errCodigo').textContent = 'Código incorrecto';
-    }
+    await llamarServidor({ accion: 'verificar', codigo });
+    modal.classList.add('hidden');
+    entrarAdmin(codigo);
   } catch (err) {
-    $('#errCodigo').textContent = 'Abre la página desde tu link de Vercel (https)';
+    $('#errCodigo').textContent = err.message === 'Código incorrecto' ? 'Código incorrecto' : 'Sin conexión. Intenta otra vez.';
   } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
 });
 
 
 /* ---------- Inicio ---------- */
+async function cargarContenido() {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/publicador_contenido?id=eq.1&select=texto,fotos,grupos,version`, {
+      headers: { apikey: SB_KEY }, cache: 'no-store'
+    });
+    if (!r.ok) throw new Error();
+    const [fila] = await r.json();
+    cargando = false;
+    if (!fila) return render();
+    escribir(LS_CACHE, fila);
+    if (!admin) aplicarContenido(fila);
+  } catch (e) {
+    cargando = false; render();
+    toast('⚠️ No se pudo cargar la publicación. Revisa tu internet.', 'warn');
+  }
+}
 const p = leer(LS_PROG); if (p) prog = { ...prog, ...p };
-if (!prog.clavePub) prog.clavePub = clavePub(FABRICA);
-aplicarContenido(FABRICA);
+const cache = leer(LS_CACHE);
+if (cache) { cargando = false; aplicarContenido(cache); cargando = true; } else render();
+cargarContenido();
+// Si la persona vuelve a la pestaña, revisa si hay una publicación nueva
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !admin) cargarContenido(); });
 }
 </script>
 </body>
