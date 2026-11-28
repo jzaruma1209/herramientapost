@@ -264,6 +264,7 @@ const esCelular = () => matchMedia('(pointer: coarse)').matches;
 let contenido = FABRICA;
 // Avance de esta persona: uno por publicación { clavePub, round, currentId }
 let prog = { filter: 'todos', pubId: null, porPub: {} };
+let pubPedida = null;        // pestaña pedida en el link (#p2)
 let admin = null;            // datos mientras modificas
 let copiados = new Set();
 
@@ -337,7 +338,9 @@ function copiarTexto(txt) {
 /* ---------- Contenido ---------- */
 function aplicarContenido(c) {
   contenido = normalizar(c);
-  if (!contenido.publicaciones.some(p => p.id === prog.pubId)) prog.pubId = contenido.publicaciones[0].id;
+  const existe = id => contenido.publicaciones.some(p => p.id === id);
+  if (pubPedida && existe(pubPedida)) { prog.pubId = pubPedida; pubPedida = null; }
+  if (!existe(prog.pubId)) prog.pubId = contenido.publicaciones[0].id;
   // Si cambió el texto o las fotos de una publicación, su avance vuelve a cero
   for (const p of contenido.publicaciones) {
     const st = prog.porPub[p.id], k = clavePub(p);
@@ -884,7 +887,8 @@ if (guardado) {
     prog.porPub.p1 = { clavePub: guardado.clavePub || null, round: guardado.round, currentId: guardado.currentId || null };
 }
 // Link directo a una pestaña: …vercel.app/#p2
-if (location.hash.length > 1) prog.pubId = location.hash.slice(1);
+// (se aplica cuando llega la lista de publicaciones, aunque la copia guardada sea vieja)
+if (location.hash.length > 1) pubPedida = prog.pubId = location.hash.slice(1);
 const cache = leer(LS_CACHE);
 if (cache) { cargando = false; aplicarContenido(cache); cargando = true; } else render();
 cargarContenido();
