@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1877f2">
+<title>Publicador · Soy de la Tronca</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#f3f5f9;--text:#1d2533;--muted:#6b7586;--border:#e2e6ee;
+    --primary:#1877f2;--primary-bg:#e9f2fe;--green:#16a34a;--green-bg:#eaf7ef;
+    --amber:#f59e0b;--amber-bg:#fff6e5;--dark:#2b2f3a;--gray-bg:#eef1f5;--red:#dc2626;--red-bg:#fdecec;
+    --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.07);
+  }
+  html,body{margin:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.4}
+  textarea,input{font:inherit;color:inherit}
+  .hidden{display:none!important}
+
+  /* Encabezado */
+  header{background:var(--primary);color:#fff;position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top)}
+  .h-in{max-width:1300px;margin:0 auto;padding:12px 16px 14px}
+  .h-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  h1{font-size:18px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h-der{display:flex;align-items:center;gap:8px;flex:none}
+  .total{background:rgba(255,255,255,.2);font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px;white-space:nowrap}
+  .btn-mod{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .btn-mod:hover{background:rgba(255,255,255,.15)}
+  .prog{display:flex;justify-content:space-between;font-size:14px;margin-top:10px;font-weight:600}
+  .barra{height:8px;background:rgba(255,255,255,.3);border-radius:99px;overflow:hidden;margin-top:6px}
+  #barra{height:100%;width:0;background:#fff;border-radius:99px;transition:width .3s}
+
+  .edicion{background:#fff3d6;border-bottom:1px solid #f5d48f;position:sticky;top:calc(env(safe-area-inset-top) + 48px);z-index:25}
+  .e-in{max-width:1300px;margin:0 auto;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:#7a4500}
+  .e-in div{display:flex;gap:8px}
+  .aviso{max-width:1300px;margin:10px auto 0;padding:10px 14px;border-radius:10px;background:var(--amber-bg);color:#8a4b00;font-size:14px}
+
+  /* Distribución: celular = una columna; computadora = dos columnas */
+  .layout{max-width:1300px;margin:0 auto;padding:12px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+  .card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+  h2{font-size:12.5px;margin:0;text-transform:uppercase;letter-spacing:.05em;color:#46526a}
+  .pub-texto{white-space:pre-wrap;word-break:break-word;font-size:15px;max-height:220px;overflow:auto;background:#fafbfd;border-radius:10px;padding:12px;border:1px solid var(--border)}
+  .pub-texto.vacio{color:var(--muted);font-style:italic}
+  #pubEdit{width:100%;min-height:150px;resize:vertical;border:1.5px solid var(--primary);border-radius:10px;padding:12px;background:#fff}
+  #pubEdit:focus{outline:2px solid var(--primary-bg)}
+
+  .fotos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .fotos:empty{display:none}
+  .foto{position:relative;border-radius:9px;overflow:hidden;aspect-ratio:1;background:var(--gray-bg)}
+  .foto img{width:100%;height:100%;object-fit:cover;display:block}
+  .foto .n{position:absolute;top:3px;left:3px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:0 5px}
+  .foto .quitar{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:13px;padding:0;cursor:pointer}
+  .agregar{display:block;margin-top:8px;border:1.5px dashed #b6c1d2;border-radius:10px;padding:12px;text-align:center;color:var(--muted);font-size:14px;background:#fafbfd;cursor:pointer}
+  .agregar:hover{border-color:var(--primary);color:var(--primary)}
+
+  .filtros{display:flex;background:#fff;border:1px solid var(--border);border-radius:12px;padding:3px;margin-bottom:10px}
+  .filtros button{flex:1;border:0;background:transparent;padding:9px 4px;border-radius:9px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+  .filtros button.on{background:var(--primary-bg);color:var(--primary)}
+
+  .grupo{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-left:4px solid #cfd6e2;border-radius:12px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow)}
+  .grupo.st-abierto{border-left-color:var(--amber);background:#fffbf3}
+  .grupo.st-publicado{border-left-color:var(--green);background:#f7fcf9}
+  .grupo.st-omitido{opacity:.5}
+  .num{flex:none;width:32px;height:32px;border-radius:9px;background:var(--gray-bg);display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--muted)}
+  .st-publicado .num{background:var(--green);color:#fff}
+  .st-abierto .num{background:var(--amber);color:#fff}
+  .nombre{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{display:block;font-size:12.5px;font-weight:500;color:var(--muted)}
+  .in-nombre{flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-weight:600;font-size:16px}
+  .in-nombre:focus{outline:2px solid var(--primary-bg);border-color:var(--primary)}
+  .der{display:flex;gap:6px;align-items:center;flex:none}
+  .chip{font-size:12.5px;font-weight:700;padding:4px 9px;border-radius:99px;background:var(--green-bg);color:#11602f;white-space:nowrap}
+  .chip.oscuro{background:var(--dark);color:#fff}
+  .chip.gris{background:var(--gray-bg);color:var(--muted)}
+  .chip.amarillo{background:#fff3d6;color:#8a4b00}
+  #bulk{width:100%;min-height:100px;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:14px;resize:vertical}
+
+  .btn{display:inline-block;text-decoration:none;text-align:center;border:1px solid transparent;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;font-size:15px;background:var(--gray-bg);color:var(--text);white-space:nowrap;cursor:pointer}
+  .btn:active{transform:scale(.98)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .btn.sm{padding:7px 12px;font-size:14px}
+  .btn.primary{background:var(--primary);color:#fff}
+  .btn.green{background:var(--green);color:#fff}
+  .btn.dark{background:var(--dark);color:#fff}
+  .btn.ghost{background:#fff;border-color:var(--border)}
+  .btn.hecho{background:var(--green-bg);color:#11602f;border-color:#bfe6cd}
+  .btn.danger{background:var(--red)!important;color:#fff!important;border-color:var(--red)!important}
+  .btn.borrar{background:transparent;color:#9aa3b2;padding:7px 9px}
+  .btn.borrar:hover{background:var(--red-bg);color:var(--red)}
+  .reiniciar{display:block;margin:14px auto 0;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+
+  /* Panel de acción: abajo fijo en celular */
+  .accion{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--border);padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.08);z-index:20}
+  body.con-accion{padding-bottom:200px}
+  .etq{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
+  .grande{font-size:18px;font-weight:700;margin:0 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .big{display:block;width:100%;padding:15px;font-size:17px;border-radius:12px}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dos .btn{padding:14px 8px;font-size:16px}
+  .copias{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+  .copias .btn{flex:none}
+  .saltar{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
+
+  @media (max-width:480px){ .lbl{display:none} h1{font-size:16px} .btn-mod{padding:5px 10px} }
+
+  /* Computadora */
+  @media (min-width:900px){
+    .layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px;padding:20px 24px;align-items:start}
+    .col-izq{position:sticky;top:96px}
+    body.editando .col-izq{top:150px}
+    .accion{position:static;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:16px}
+    body.con-accion{padding-bottom:0}
+    .h-in,.e-in{padding-left:24px;padding-right:24px}
+    .aviso{margin:14px 24px 0}
+  }
+
+  /* Ventana del código */
+  .modal{position:fixed;inset:0;background:rgba(15,20,30,.55);display:grid;place-items:center;z-index:60;padding:16px}
+  .modal-caja{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:340px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .modal-caja h3{margin:6px 0 14px;font-size:18px}
+  .modal-caja input{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:12px;font-size:17px;text-align:center;letter-spacing:.1em}
+  .modal-caja input:focus{outline:none;border-color:var(--primary)}
+  .err{color:var(--red);font-size:14px;min-height:20px;margin:8px 0}
+
+  #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-20px);background:#1d2533;color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:70;width:max-content;max-width:92vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #toast.warn{background:#8a4b00}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="h-in">
+    <div class="h-top">
+      <h1>📣 Publicador<span class="lbl"> de grupos</span></h1>
+      <div class="h-der">
+        <span class="total" id="total"></span>
+        <button class="btn-mod" id="btnModificar" title="Modificar">🔒<span class="lbl"> Modificar</span></button>
+      </div>
+    </div>
+    <div id="progWrap">
+      <div class="prog"><span id="progTxt"></span><span id="progPct"></span></div>
+      <div class="barra"><div id="barra"></div></div>
+    </div>
+  </div>
+</header>
+
+<div class="edicion hidden" id="barraEdicion">
+  <div class="e-in">
+    <b>✏️ Estás modificando · al guardar se descarga el index.html nuevo</b>
+    <div>
+      <button class="btn ghost sm" id="btnCancelar">Cancelar</button>
+      <button class="btn green sm" id="btnGuardar">💾 Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<main class="layout">
+  <div class="col-izq">
+    <section class="card">
+      <div class="card-top">
+        <h2>Publicación</h2>
+        <button class="btn sm ghost" id="btnCopiarTexto">📋 Copiar</button>
+      </div>
+      <div id="pubVer" class="pub-texto"></div>
+      <textarea id="pubEdit" class="hidden" placeholder="Escribe aquí la publicación"></textarea>
+    </section>
+
+    <section class="card" id="cardFotos">
+      <div class="card-top">
+        <h2>Fotos</h2>
+        <button class="btn sm ghost" id="btnGuardarFotos">⬇️ Guardar</button>
+      </div>
+      <div id="fotos" class="fotos"></div>
+      <label class="agregar hidden" id="agregarFotos">➕ Agregar fotos
+        <input type="file" id="inputFotos" accept="image/*" multiple hidden>
+      </label>
+    </section>
+
+    <div class="accion" id="accion"></div>
+  </div>
+
+  <div class="col-der">
+    <div class="filtros" id="filtros">
+      <button data-filtro="todos">Todos</button>
+      <button data-filtro="pendientes">Pendientes</button>
+      <button data-filtro="publicados">Publicados</button>
+    </div>
+    <div id="grupos"></div>
+
+    <section class="card hidden" id="cardAgregar">
+      <h2 style="margin-bottom:8px">Agregar grupos</h2>
+      <textarea id="bulk" placeholder="Pega los links de los grupos, uno por línea"></textarea>
+      <button class="btn primary sm" id="btnAgregar" style="margin-top:8px">➕ Agregar</button>
+    </section>
+
+    <section class="card hidden" id="cardCodigo">
+      <h2 style="margin-bottom:8px">Cambiar código (opcional)</h2>
+      <input id="nuevoCodigo" class="in-nombre" style="width:100%" type="text" autocomplete="off" placeholder="Déjalo vacío para no cambiarlo">
+    </section>
+
+    <button class="reiniciar" id="btnReiniciar">↻ Empezar de nuevo</button>
+  </div>
+</main>
+
+<div class="modal hidden" id="modal">
+  <form class="modal-caja" id="formCodigo">
+    <div style="font-size:32px">🔒</div>
+    <h3>Escribe el código</h3>
+    <input id="inputCodigo" type="password" autocomplete="current-password" placeholder="Código">
+    <div class="err" id="errCodigo"></div>
+    <div class="dos">
+      <button type="button" class="btn ghost" id="btnModalCancelar">Cancelar</button>
+      <button type="submit" class="btn primary" id="btnEntrar">Entrar</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast"></div>
+
+<!-- ===== CONTENIDO: lo cambia el botón Modificar (también puedes editarlo a mano) ===== -->
+<script type="application/json" id="contenido">
+{
+ "texto": "",
+ "fotos": [],
+ "version": "inicio",
+ "codigoHash": "d29e376f51f342848f181805f86278c33d768051e552dd854b37ceb4268cbca6",
+ "grupos": [
+  {
+   "id": "147915589285845",
+   "url": "https://www.facebook.com/groups/147915589285845/",
+   "nombre": "Grupo 1"
+  },
+  {
+   "id": "2100010610375439",
+   "url": "https://www.facebook.com/groups/2100010610375439/",
+   "nombre": "Grupo 2"
+  },
+  {
+   "id": "1097893880807172",
+   "url": "https://www.facebook.com/groups/1097893880807172/",
+   "nombre": "Grupo 3"
+  },
+  {
+   "id": "1087111979789055",
+   "url": "https://www.facebook.com/groups/1087111979789055/",
+   "nombre": "Grupo 4"
+  },
+  {
+   "id": "801817642140681",
+   "url": "https://www.facebook.com/groups/801817642140681/",
+   "nombre": "Grupo 5"
+  },
+  {
+   "id": "2005384513618820",
+   "url": "https://www.facebook.com/groups/2005384513618820/",
+   "nombre": "Grupo 6"
+  },
+  {
+   "id": "243773195645690",
+   "url": "https://www.facebook.com/groups/243773195645690/",
+   "nombre": "Grupo 7"
+  },
+  {
+   "id": "393636874306165",
+   "url": "https://www.facebook.com/groups/393636874306165/",
+   "nombre": "Grupo 8"
+  },
+  {
+   "id": "2623557377969644",
+   "url": "https://www.facebook.com/groups/2623557377969644/",
+   "nombre": "Grupo 9"
+  },
+  {
+   "id": "292348085095243",
+   "url": "https://www.facebook.com/groups/292348085095243/",
+   "nombre": "Grupo 10"
+  },
+  {
+   "id": "328611014392527",
+   "url": "https://www.facebook.com/groups/328611014392527/",
+   "nombre": "Grupo 11"
+  },
+  {
+   "id": "840065096865474",
+   "url": "https://www.facebook.com/groups/840065096865474/",
+   "nombre": "Grupo 12"
+  },
+  {
+   "id": "3510931072264569",
+   "url": "https://www.facebook.com/groups/3510931072264569/",
+   "nombre": "Grupo 13"
+  },
+  {
+   "id": "765635513784492",
+   "url": "https://www.facebook.com/groups/765635513784492/",
+   "nombre": "Grupo 14"
+  },
+  {
+   "id": "2085320431752559",
+   "url": "https://www.facebook.com/groups/2085320431752559/",
+   "nombre": "Grupo 15"
+  },
+  {
+   "id": "572832539983883",
+   "url": "https://www.facebook.com/groups/572832539983883/",
+   "nombre": "Grupo 16"
+  },
+  {
+   "id": "165801737381199",
+   "url": "https://www.facebook.com/groups/165801737381199/",
+   "nombre": "Grupo 17"
+  },
+  {
+   "id": "315297418802450",
+   "url": "https://www.facebook.com/groups/315297418802450/",
+   "nombre": "Grupo 18"
+  },
+  {
+   "id": "559301451739679",
+   "url": "https://www.facebook.com/groups/559301451739679/",
+   "nombre": "Grupo 19"
+  },
+  {
+   "id": "372622093627807",
+   "url": "https://www.facebook.com/groups/372622093627807/",
+   "nombre": "Grupo 20"
+  }
+ ]
+}
+</script>
+
+<script>
+'use strict';
+{
+// Copia exacta del archivo, para generar el index.html nuevo al guardar
+const FUENTE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const FABRICA = JSON.parse(document.getElementById('contenido').textContent);
+
+const $ = s => document.querySelector(s);
+const LS_PROG = 'publicador-progreso-v1';
+const esComputadora = () => matchMedia('(min-width: 900px) and (pointer: fine)').matches;
+const esCelular = () => matchMedia('(pointer: coarse)').matches;
+
+let contenido = FABRICA;
+let prog = { clavePub: null, round: {}, filter: 'todos', currentId: null };
+let admin = null;            // datos mientras modificas
+let copiados = new Set();
+
+/* ---------- Utilidades ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hora = t => new Date(t).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
+const leer = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const guardarProg = () => escribir(LS_PROG, prog);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); }
+const clavePub = c => hash((c.texto || '') + '|' + (c.fotos || []).join(','));
+
+function normUrl(u) {
+  u = String(u).trim();
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try {
+    const x = new URL(u);
+    const m = x.pathname.match(/^\/groups\/([^/]+)/i);
+    if (!m) return null;
+    return `https://www.facebook.com/groups/${m[1]}/`;
+  } catch (e) { return null; }
+}
+const idDeUrl = u => (u.match(/groups\/([^/?#]+)/) || [])[1];
+
+let toastT;
+function toast(msg, tipo = '') {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show ' + tipo;
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = tipo, 2800);
+}
+
+function confirmar(btn, fn, texto = '¿Seguro? Toca otra vez') {
+  if (btn.dataset.confirm === '1') return fn();
+  const o = btn.innerHTML; btn.dataset.confirm = '1'; btn.classList.add('danger'); btn.innerHTML = texto;
+  setTimeout(() => { if (btn.isConnected) { btn.dataset.confirm = ''; btn.classList.remove('danger'); btn.innerHTML = o; } }, 3000);
+}
+
+function copiarTexto(txt) {
+  const viejo = () => {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, txt.length);
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).catch(viejo);
+  else viejo();
+}
+
+/* ---------- Contenido ---------- */
+function aplicarContenido(c) {
+  contenido = { ...FABRICA, ...c };
+  const k = clavePub(contenido);
+  if (prog.clavePub && prog.clavePub !== k && Object.keys(prog.round).length) {
+    prog.round = {}; prog.currentId = null;
+    toast('🆕 Hay una nueva publicación. Empieza desde el primer grupo.');
+  }
+  prog.clavePub = k;
+  guardarProg();
+  render();
+  precargarFotos();
+}
+
+/* ---------- Fotos ---------- */
+const cacheFotos = new Map();
+function blobDeFoto(url) {
+  if (!cacheFotos.has(url)) {
+    const p = fetch(url).then(r => { if (!r.ok) throw new Error('No se pudo cargar la foto'); return r.blob(); });
+    p.catch(() => cacheFotos.delete(url));
+    cacheFotos.set(url, p);
+  }
+  return cacheFotos.get(url);
+}
+const precargarFotos = () => contenido.fotos.forEach(u => blobDeFoto(u).catch(() => {}));
+
+async function aPng(blob) {
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function comprimir(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+const aDataUrl = blob => new Promise((res, rej) => {
+  const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(blob);
+});
+async function sha256(txt) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+function copiarFoto(url) {
+  try {
+    const item = new ClipboardItem({ 'image/png': blobDeFoto(url).then(aPng) });
+    navigator.clipboard.write([item]).then(() => {
+      copiados.add(url); renderAccion();
+      toast(`🖼️ Foto ${contenido.fotos.indexOf(url) + 1} copiada. Pégala en Facebook`);
+    }).catch(() => toast('Este navegador no deja copiar fotos. Usa "Guardar".', 'warn'));
+  } catch (e) { toast('Este navegador no deja copiar fotos. Usa "Guardar".', 'warn'); }
+}
+
+async function guardarFotos() {
+  if (!contenido.fotos.length) return;
+  try {
+    const blobs = await Promise.all(contenido.fotos.map(blobDeFoto));
+    const files = blobs.map((b, i) => new File([b], `foto-${i + 1}.${(b.type || '').includes('png') ? 'png' : 'jpg'}`, { type: b.type || 'image/jpeg' }));
+    if (esCelular() && navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share({ files });
+      return;
+    }
+    for (const f of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    toast('⬇️ Fotos descargadas');
+  } catch (e) {
+    if (e?.name !== 'AbortError') toast('No se pudieron guardar las fotos', 'warn');
+  }
+}
+
+async function agregarFotosAdmin(files) {
+  if (!admin) return;
+  const imgs = [...files].filter(f => f.type.startsWith('image/')).slice(0, 10 - admin.fotos.length);
+  for (const f of imgs) {
+    try { const blob = await comprimir(f); admin.fotos.push({ id: uid(), blob, preview: URL.createObjectURL(blob) }); }
+    catch (e) { toast('No se pudo leer una foto', 'warn'); }
+  }
+  if (imgs.length) renderFotos();
+}
+
+/* ---------- Progreso de cada persona ---------- */
+const grupos = () => contenido.grupos;
+const byId = id => grupos().find(g => g.id === id);
+const estado = id => prog.round[id]?.status || 'pendiente';
+const siguiente = () => grupos().find(g => estado(g.id) === 'pendiente');
+function abierto() {
+  if (prog.currentId && estado(prog.currentId) === 'abierto' && byId(prog.currentId)) return byId(prog.currentId);
+  return grupos().find(g => estado(g.id) === 'abierto');
+}
+
+function abrir(id, ev) {
+  const g = byId(id); if (!g) return;
+  const hay = contenido.texto.trim().length > 0;
+  if (hay) copiarTexto(contenido.texto);
+  copiados = new Set(hay ? ['texto'] : []);
+  prog.round[id] = { status: 'abierto' };
+  prog.currentId = id;
+  guardarProg();
+  if (esComputadora() && ev) {
+    // En computadora: Facebook se abre en una ventana al lado
+    ev.preventDefault();
+    const W = screen.availWidth, H = screen.availHeight, ancho = Math.round(W * 0.6);
+    const w = window.open(g.url, 'facebook-publicar', `width=${ancho},height=${H},left=${W - ancho},top=0`);
+    if (w) { try { w.focus(); } catch (e) {} } else window.open(g.url, '_blank');
+  }
+  setTimeout(render, 60);
+  toast(hay ? '✓ Texto copiado. Pégalo en Facebook' : 'Esta publicación no tiene texto', hay ? '' : 'warn');
+}
+function publicado(id, modo) {
+  prog.round[id] = { status: 'publicado', mode: modo, time: Date.now() };
+  prog.currentId = null; guardarProg(); render();
+}
+function saltar(id) { prog.round[id] = { status: 'omitido' }; prog.currentId = null; guardarProg(); render(); }
+function deshacer(id) { delete prog.round[id]; guardarProg(); render(); }
+function reiniciar() { prog.round = {}; prog.currentId = null; guardarProg(); render(); toast('↻ Listo, todos pendientes'); }
+
+/* ---------- Modo modificar ---------- */
+function entrarAdmin(codigo) {
+  admin = {
+    codigo,
+    fotos: contenido.fotos.map(url => ({ id: uid(), url, preview: url })),
+    grupos: contenido.grupos.map(g => ({ ...g }))
+  };
+  $('#pubEdit').value = contenido.texto;
+  render();
+  $('#pubEdit').focus();
+}
+function salirAdmin() {
+  if (admin) admin.fotos.forEach(f => { if (f.blob) URL.revokeObjectURL(f.preview); });
+  admin = null; render();
+}
+async function guardarCambios() {
+  const btn = $('#btnGuardar');
+  btn.disabled = true; btn.textContent = 'Preparando…';
+  try {
+    const fotos = [];
+    for (const f of admin.fotos) fotos.push(f.url || await aDataUrl(f.blob));
+    const nuevoCodigo = $('#nuevoCodigo').value.trim();
+    const nuevo = {
+      texto: $('#pubEdit').value,
+      fotos,
+      version: Date.now().toString(36),
+      codigoHash: nuevoCodigo ? await sha256(nuevoCodigo) : contenido.codigoHash,
+      grupos: admin.grupos.map(g => ({ id: g.id, url: g.url, nombre: (g.nombre || '').trim() || 'Grupo' }))
+    };
+    const json = JSON.stringify(nuevo, null, 1).replace(/<\//g, '<\\/');
+    const html = FUENTE.replace(/(<script type="application\/json" id="contenido">)[\s\S]*?(<\/script>)/, (m, a, b) => `${a}\n${json}\n${b}`);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    a.download = 'index.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    salirAdmin();
+    aplicarContenido(nuevo);   // vista previa en tu pantalla
+    toast('⬇️ Se descargó index.html. Súbelo a GitHub para que todos lo vean.');
+  } catch (e) {
+    toast('⚠️ No se pudo preparar el archivo', 'warn');
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Guardar cambios';
+  }
+}
+function agregarGruposAdmin() {
+  const ta = $('#bulk');
+  const vistos = new Set(admin.grupos.map(g => g.id));
+  let add = 0, dup = 0;
+  for (const linea of ta.value.split(/\r?\n/)) {
+    const m = linea.match(/\S*facebook\.com\/groups\/[^\s|]+/i);
+    if (!m) continue;
+    const url = normUrl(m[0]); if (!url) continue;
+    const id = idDeUrl(url);
+    if (vistos.has(id)) { dup++; continue; }
+    vistos.add(id);
+    const resto = linea.replace(m[0], '').replace(/[|\t;]/g, ' ').trim();
+    admin.grupos.push({ id, url, nombre: resto || `Grupo ${admin.grupos.length + 1}` });
+    add++;
+  }
+  if (add) ta.value = '';
+  renderLista(); renderTotal();
+  toast(`${add} agregado${add === 1 ? '' : 's'}` + (dup ? ` · ${dup} ya estaba${dup === 1 ? '' : 'n'}` : ''));
+}
+
+/* ---------- Pantalla ---------- */
+function render() {
+  const ed = !!admin;
+  document.body.classList.toggle('editando', ed);
+  document.body.classList.toggle('con-accion', !ed);
+  $('#barraEdicion').classList.toggle('hidden', !ed);
+  $('#btnModificar').classList.toggle('hidden', ed);
+  $('#progWrap').classList.toggle('hidden', ed);
+  $('#accion').classList.toggle('hidden', ed);
+  $('#filtros').classList.toggle('hidden', ed);
+  $('#btnReiniciar').classList.toggle('hidden', ed);
+  $('#cardAgregar').classList.toggle('hidden', !ed);
+  $('#cardCodigo').classList.toggle('hidden', !ed);
+  if (!ed) $('#nuevoCodigo').value = '';
+  $('#pubEdit').classList.toggle('hidden', !ed);
+  $('#pubVer').classList.toggle('hidden', ed);
+  $('#btnCopiarTexto').classList.toggle('hidden', ed);
+  const pv = $('#pubVer');
+  pv.textContent = contenido.texto || 'Todavía no hay publicación';
+  pv.classList.toggle('vacio', !contenido.texto);
+  renderTotal(); renderProgreso(); renderFotos(); renderLista(); renderAccion();
+}
+
+function renderTotal() {
+  const n = (admin ? admin.grupos : grupos()).length;
+  $('#total').textContent = `${n} grupo${n === 1 ? '' : 's'}`;
+}
+
+function renderProgreso() {
+  const total = grupos().filter(g => estado(g.id) !== 'omitido').length;
+  const pub = grupos().filter(g => estado(g.id) === 'publicado').length;
+  const pct = total ? Math.round(pub / total * 100) : 0;
+  $('#progTxt').textContent = `${pub} de ${total} publicados`;
+  $('#progPct').textContent = pct + '%';
+  $('#barra').style.width = pct + '%';
+  document.querySelectorAll('#filtros button').forEach(b => b.classList.toggle('on', b.dataset.filtro === prog.filter));
+}
+
+function renderFotos() {
+  const lista = admin ? admin.fotos : contenido.fotos.map(url => ({ url, preview: url }));
+  $('#cardFotos').classList.toggle('hidden', !admin && !lista.length);
+  $('#btnGuardarFotos').classList.toggle('hidden', !!admin);
+  $('#agregarFotos').classList.toggle('hidden', !admin || lista.length >= 10);
+  $('#fotos').innerHTML = lista.map((f, i) => `
+    <div class="foto"><img src="${esc(f.preview)}" alt="Foto ${i + 1}" loading="lazy"><span class="n">${i + 1}</span>
+    ${admin ? `<button class="quitar" data-quitar="${esc(f.id)}" title="Quitar">✕</button>` : ''}</div>`).join('');
+}
+
+function renderLista() {
+  const cont = $('#grupos');
+  if (admin) {
+    cont.innerHTML = admin.grupos.map((g, i) => `
+      <div class="grupo" data-i="${i}">
+        <div class="num">${i + 1}</div>
+        <input class="in-nombre" value="${esc(g.nombre)}" aria-label="Nombre del grupo ${i + 1}">
+        <button class="btn borrar" data-borrar="${i}" title="Quitar grupo">🗑</button>
+      </div>`).join('') || `<div class="card" style="text-align:center;color:var(--muted)">Sin grupos</div>`;
+    return;
+  }
+  const lista = grupos().map((g, i) => ({ g, i, e: estado(g.id) })).filter(x => {
+    if (prog.filter === 'pendientes') return x.e === 'pendiente' || x.e === 'abierto';
+    if (prog.filter === 'publicados') return x.e === 'publicado';
+    return true;
+  });
+  cont.innerHTML = lista.length ? lista.map(({ g, i, e }) => {
+    const r = prog.round[g.id];
+    let der;
+    if (e === 'pendiente') der = `<a class="btn primary sm" href="${esc(g.url)}" target="_blank" rel="noopener" data-act="abrir">Abrir</a>`;
+    else if (e === 'abierto') der = `<span class="chip amarillo">Abierto</span>`;
+    else if (e === 'publicado') der = `<span class="chip ${r.mode === 'anonimo' ? 'oscuro' : ''}">✓ ${r.mode === 'anonimo' ? 'Anónimo' : 'Perfil'}</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
+    else der = `<span class="chip gris">Saltado</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
+    const sub = e === 'publicado' ? `<span class="sub">${hora(r.time)}</span>` : '';
+    return `<div class="grupo st-${e}" data-id="${esc(g.id)}"><div class="num">${i + 1}</div><div class="nombre">${esc(g.nombre)}${sub}</div><div class="der">${der}</div></div>`;
+  }).join('') : `<div class="card" style="text-align:center;color:var(--muted)">Nada por aquí</div>`;
+}
+
+function renderAccion() {
+  const el = $('#accion');
+  if (admin) return;
+  const ab = abierto();
+  if (ab) {
+    el.innerHTML = `
+      <div class="etq">¿Ya publicaste en…?</div>
+      <div class="grande">${esc(ab.nombre)}</div>
+      <div class="copias">
+        <button class="btn sm ghost ${copiados.has('texto') ? 'hecho' : ''}" data-act="copiarTexto">📋 Texto</button>
+        ${contenido.fotos.map((u, i) => `<button class="btn sm ghost ${copiados.has(u) ? 'hecho' : ''}" data-act="copiarFoto" data-url="${esc(u)}">🖼️ Foto ${i + 1}</button>`).join('')}
+        <a class="btn sm ghost" href="${esc(ab.url)}" target="_blank" rel="noopener" data-act="abrir" data-id="${esc(ab.id)}">↗ Reabrir</a>
+      </div>
+      <div class="dos">
+        <button class="btn green" data-act="perfil" data-id="${esc(ab.id)}">✓ Con perfil</button>
+        <button class="btn dark" data-act="anonimo" data-id="${esc(ab.id)}">✓ Anónimo</button>
+      </div>
+      <button class="saltar" data-act="saltar" data-id="${esc(ab.id)}">Saltar este grupo</button>`;
+    return;
+  }
+  const sig = siguiente();
+  if (sig) {
+    el.innerHTML = `
+      <div class="etq">Siguiente</div>
+      <div class="grande">${esc(sig.nombre)}</div>
+      <a class="btn primary big" href="${esc(sig.url)}" target="_blank" rel="noopener" data-act="abrir" data-id="${esc(sig.id)}">▶ Abrir y copiar</a>`;
+  } else if (grupos().length) {
+    el.innerHTML = `
+      <div style="text-align:center">
+        <div class="grande" style="margin-bottom:8px">🎉 ¡Terminaste!</div>
+        <button class="btn ghost big" data-act="reiniciar">↻ Empezar de nuevo</button>
+      </div>`;
+  } else el.innerHTML = `<div class="etq">No hay grupos todavía</div>`;
+}
+
+/* ---------- Eventos ---------- */
+function accion(act, id, btn, ev) {
+  if (act === 'abrir') abrir(id, ev);
+  else if (act === 'perfil') publicado(id, 'perfil');
+  else if (act === 'anonimo') publicado(id, 'anonimo');
+  else if (act === 'saltar') saltar(id);
+  else if (act === 'deshacer') deshacer(id);
+  else if (act === 'reiniciar') confirmar(btn, reiniciar);
+  else if (act === 'copiarTexto') {
+    if (!contenido.texto.trim()) return toast('No hay texto para copiar', 'warn');
+    copiarTexto(contenido.texto); copiados.add('texto'); renderAccion(); toast('📋 Texto copiado');
+  }
+  else if (act === 'copiarFoto') copiarFoto(btn.dataset.url);
+}
+
+$('#accion').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (b) accion(b.dataset.act, b.dataset.id, b, e);
+});
+$('#grupos').addEventListener('click', e => {
+  if (admin) {
+    const d = e.target.closest('[data-borrar]');
+    if (d) confirmar(d, () => { admin.grupos.splice(Number(d.dataset.borrar), 1); renderLista(); renderTotal(); }, '¿Quitar?');
+    return;
+  }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  accion(b.dataset.act, b.closest('.grupo').dataset.id, b, e);
+});
+$('#grupos').addEventListener('input', e => {
+  if (!admin || !e.target.classList.contains('in-nombre')) return;
+  const g = admin.grupos[Number(e.target.closest('.grupo').dataset.i)];
+  if (g) g.nombre = e.target.value;
+});
+$('#filtros').addEventListener('click', e => {
+  const b = e.target.closest('[data-filtro]'); if (!b) return;
+  prog.filter = b.dataset.filtro; guardarProg(); renderProgreso(); renderLista();
+});
+$('#btnReiniciar').addEventListener('click', e => confirmar(e.currentTarget, reiniciar));
+$('#btnCopiarTexto').addEventListener('click', () => accion('copiarTexto'));
+$('#btnGuardarFotos').addEventListener('click', guardarFotos);
+
+// Fotos en modo modificar
+$('#inputFotos').addEventListener('change', e => { agregarFotosAdmin(e.target.files); e.target.value = ''; });
+$('#fotos').addEventListener('click', e => {
+  const q = e.target.closest('[data-quitar]'); if (!q || !admin) return;
+  admin.fotos = admin.fotos.filter(f => f.id !== q.dataset.quitar); renderFotos();
+});
+document.addEventListener('paste', e => {
+  if (!admin) return;
+  const imgs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (imgs.length) { e.preventDefault(); agregarFotosAdmin(imgs); }
+});
+const cardF = $('#cardFotos');
+cardF.addEventListener('dragover', e => { if (admin) e.preventDefault(); });
+cardF.addEventListener('drop', e => { if (!admin) return; e.preventDefault(); agregarFotosAdmin(e.dataTransfer.files); });
+
+$('#btnAgregar').addEventListener('click', agregarGruposAdmin);
+$('#btnGuardar').addEventListener('click', guardarCambios);
+$('#btnCancelar').addEventListener('click', e => confirmar(e.currentTarget, salirAdmin, '¿Descartar cambios?'));
+window.addEventListener('beforeunload', e => { if (admin) { e.preventDefault(); e.returnValue = ''; } });
+
+// Código
+const modal = $('#modal');
+$('#btnModificar').addEventListener('click', () => {
+  $('#errCodigo').textContent = ''; $('#inputCodigo').value = '';
+  modal.classList.remove('hidden'); setTimeout(() => $('#inputCodigo').focus(), 50);
+});
+$('#btnModalCancelar').addEventListener('click', () => modal.classList.add('hidden'));
+modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
+$('#formCodigo').addEventListener('submit', async e => {
+  e.preventDefault();
+  const codigo = $('#inputCodigo').value;
+  if (!codigo) return;
+  const btn = $('#btnEntrar'); btn.disabled = true; btn.textContent = '…';
+  try {
+    if (await sha256(codigo) === contenido.codigoHash) {
+      modal.classList.add('hidden');
+      entrarAdmin(codigo);
+    } else {
+      await new Promise(r => setTimeout(r, 800));
+      $('#errCodigo').textContent = 'Código incorrecto';
+    }
+  } catch (err) {
+    $('#errCodigo').textContent = 'Abre la página desde tu link de Vercel (https)';
+  } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
+});
+
+
+/* ---------- Inicio ---------- */
+const p = leer(LS_PROG); if (p) prog = { ...prog, ...p };
+if (!prog.clavePub) prog.clavePub = clavePub(FABRICA);
+aplicarContenido(FABRICA);
+}
+</script>
+</body>
+</html>
