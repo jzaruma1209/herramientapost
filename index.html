@@ -597,7 +597,9 @@ function renderLista() {
     const r = prog.round[g.id];
     let der;
     if (e === 'pendiente') der = `<a class="btn primary sm" href="${esc(g.url)}" target="_blank" rel="noopener" data-act="abrir">Abrir</a>`;
-    else if (e === 'abierto') der = `<span class="chip amarillo">Abierto</span>`;
+    else if (e === 'abierto') der = (abierto()?.id === g.id)
+      ? `<span class="chip amarillo">◀ Marcando</span><button class="btn ghost sm" data-act="deshacer" title="Volver a pendiente">↩</button>`
+      : `<button class="btn sm" style="background:#fff3d6;color:#8a4b00" data-act="elegir">Marcar</button><button class="btn ghost sm" data-act="deshacer" title="Volver a pendiente">↩</button>`;
     else if (e === 'publicado') der = `${r.revision ? '<span class="chip amarillo" title="Pide revisión">⏳ Revisión</span>' : ''}${r.sinAnon ? '<span class="chip gris" title="No deja anónimo en celular">🚫 Anón.</span>' : ''}<span class="chip ${r.mode === 'anonimo' ? 'oscuro' : ''}">✓ ${r.mode === 'anonimo' ? 'Anónimo' : 'Perfil'}</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
     else der = `<span class="chip gris">Saltado</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
     const sub = e === 'publicado' ? `<span class="sub">${hora(r.time)}</span>` : '';
@@ -650,6 +652,12 @@ function accion(act, id, btn, ev) {
   else if (act === 'perfil') publicado(id, 'perfil');
   else if (act === 'anonimo') publicado(id, 'anonimo');
   else if (act === 'saltar') saltar(id);
+  else if (act === 'elegir') {
+    // Un grupo que quedó "Abierto": pasarlo al panel para marcarlo
+    if (prog.currentId !== id) marcas = { revision: false, sinAnon: false };
+    prog.currentId = id; guardarProg(); render();
+    $('#accion').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   else if (act === 'deshacer') deshacer(id);
   else if (act === 'reiniciar') confirmar(btn, reiniciar);
   else if (act === 'copiarTexto') {
