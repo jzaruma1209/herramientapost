@@ -104,6 +104,10 @@
   .dos .btn{padding:14px 8px;font-size:16px}
   .copias{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
   .copias .btn{flex:none}
+  .marcas{display:grid;gap:6px;margin-bottom:10px}
+  .marca{display:flex;align-items:center;gap:10px;border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600;cursor:pointer;user-select:none;background:#fff}
+  .marca input{width:20px;height:20px;flex:none;accent-color:var(--primary);margin:0}
+  .marca:has(input:checked){border-color:var(--amber);background:var(--amber-bg);color:#7a4500}
   .saltar{display:block;width:100%;margin-top:8px;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
 
   @media (max-width:480px){ .lbl{display:none} h1{font-size:16px} .btn-mod{padding:5px 10px} }
@@ -411,6 +415,7 @@ function abrir(id, ev) {
   const hay = contenido.texto.trim().length > 0;
   if (hay) copiarTexto(contenido.texto);
   copiados = new Set(hay ? ['texto'] : []);
+  if (prog.currentId !== id) marcas = { revision: false, sinAnon: false };
   prog.round[id] = { status: 'abierto' };
   prog.currentId = id;
   guardarProg();
@@ -424,8 +429,27 @@ function abrir(id, ev) {
   setTimeout(render, 60);
   toast(hay ? '✓ Texto copiado. Pégalo en Facebook' : 'Esta publicación no tiene texto', hay ? '' : 'warn');
 }
+// Casillas del panel "¿Ya publicaste?" (se limpian al abrir otro grupo)
+let marcas = { revision: false, sinAnon: false };
+function enviarReporte(g, modo) {
+  // Se guarda en Supabase para saber qué grupos piden revisión o no dejan anónimo
+  fetch(`${SB_URL}/rest/v1/publicador_reportes`, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      grupo_id: g.id, grupo_nombre: g.nombre, modo,
+      resultado: marcas.revision ? 'revision' : 'directo',
+      sin_anonimo_celular: marcas.sinAnon,
+      dispositivo: esCelular() ? 'celular' : 'computadora',
+      version: contenido.version || null
+    }),
+    keepalive: true
+  }).catch(() => {});
+}
 function publicado(id, modo) {
-  prog.round[id] = { status: 'publicado', mode: modo, time: Date.now() };
+  const g = byId(id); if (g) enviarReporte(g, modo);
+  prog.round[id] = { status: 'publicado', mode: modo, time: Date.now(), revision: marcas.revision, sinAnon: marcas.sinAnon };
+  marcas = { revision: false, sinAnon: false };
   prog.currentId = null; guardarProg(); render();
 }
 function saltar(id) { prog.round[id] = { status: 'omitido' }; prog.currentId = null; guardarProg(); render(); }
@@ -574,7 +598,7 @@ function renderLista() {
     let der;
     if (e === 'pendiente') der = `<a class="btn primary sm" href="${esc(g.url)}" target="_blank" rel="noopener" data-act="abrir">Abrir</a>`;
     else if (e === 'abierto') der = `<span class="chip amarillo">Abierto</span>`;
-    else if (e === 'publicado') der = `<span class="chip ${r.mode === 'anonimo' ? 'oscuro' : ''}">✓ ${r.mode === 'anonimo' ? 'Anónimo' : 'Perfil'}</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
+    else if (e === 'publicado') der = `${r.revision ? '<span class="chip amarillo" title="Pide revisión">⏳ Revisión</span>' : ''}${r.sinAnon ? '<span class="chip gris" title="No deja anónimo en celular">🚫 Anón.</span>' : ''}<span class="chip ${r.mode === 'anonimo' ? 'oscuro' : ''}">✓ ${r.mode === 'anonimo' ? 'Anónimo' : 'Perfil'}</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
     else der = `<span class="chip gris">Saltado</span><button class="btn ghost sm" data-act="deshacer" title="Deshacer">↩</button>`;
     const sub = e === 'publicado' ? `<span class="sub">${hora(r.time)}</span>` : '';
     return `<div class="grupo st-${e}" data-id="${esc(g.id)}"><div class="num">${i + 1}</div><div class="nombre">${esc(g.nombre)}${sub}</div><div class="der">${der}</div></div>`;
@@ -593,6 +617,10 @@ function renderAccion() {
         <button class="btn sm ghost ${copiados.has('texto') ? 'hecho' : ''}" data-act="copiarTexto">📋 Texto</button>
         ${contenido.fotos.map((u, i) => `<button class="btn sm ghost ${copiados.has(u) ? 'hecho' : ''}" data-act="copiarFoto" data-url="${esc(u)}">🖼️ Foto ${i + 1}</button>`).join('')}
         <a class="btn sm ghost" href="${esc(ab.url)}" target="_blank" rel="noopener" data-act="abrir" data-id="${esc(ab.id)}">↗ Reabrir</a>
+      </div>
+      <div class="marcas">
+        <label class="marca"><input type="checkbox" data-marca="revision" ${marcas.revision ? 'checked' : ''}> ⏳ Quedó en revisión (no salió directo)</label>
+        <label class="marca"><input type="checkbox" data-marca="sinAnon" ${marcas.sinAnon ? 'checked' : ''}> 🚫 No deja publicar anónimo en celular</label>
       </div>
       <div class="dos">
         <button class="btn green" data-act="perfil" data-id="${esc(ab.id)}">✓ Con perfil</button>
@@ -633,6 +661,9 @@ function accion(act, id, btn, ev) {
 
 $('#accion').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (b) accion(b.dataset.act, b.dataset.id, b, e);
+});
+$('#accion').addEventListener('change', e => {
+  const m = e.target.dataset?.marca; if (m) marcas[m] = e.target.checked;
 });
 $('#grupos').addEventListener('click', e => {
   if (admin) {
