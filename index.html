@@ -131,6 +131,19 @@
   .modal-caja input:focus{outline:none;border-color:var(--primary)}
   .err{color:var(--red);font-size:14px;min-height:20px;margin:8px 0}
 
+  /* Pestañas de publicaciones */
+  .tabs-wrap{max-width:1300px;margin:0 auto;padding:12px 12px 0}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+  .tab{flex:none;display:flex;align-items:center;gap:6px;border:1.5px solid var(--border);background:#fff;border-radius:11px;padding:9px 14px;font:inherit;font-weight:700;font-size:14px;color:var(--muted);cursor:pointer;max-width:240px}
+  .tab .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tab .c{flex:none;font-size:12px;font-weight:700;background:var(--gray-bg);color:var(--muted);border-radius:99px;padding:1px 7px}
+  .tab.on{border-color:var(--primary);background:var(--primary);color:#fff;box-shadow:var(--shadow)}
+  .tab.on .c{background:rgba(255,255,255,.25);color:#fff}
+  .tab.listo .c{background:var(--green);color:#fff}
+  .tab.nueva{border-style:dashed;color:var(--primary)}
+  #pubTitulo{width:100%;margin-bottom:8px}
+  @media (min-width:900px){ .tabs-wrap{padding:16px 24px 0} }
+
   #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-20px);background:#1d2533;color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:70;width:max-content;max-width:92vw;text-align:center}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #toast.warn{background:#8a4b00}
@@ -164,13 +177,17 @@
   </div>
 </div>
 
+<nav class="tabs-wrap"><div class="tabs" id="pestanas"></div></nav>
+
 <main class="layout">
   <div class="col-izq">
     <section class="card">
       <div class="card-top">
-        <h2>Publicación</h2>
+        <h2 id="pubNombre">Publicación</h2>
         <button class="btn sm ghost" id="btnCopiarTexto">📋 Copiar</button>
+        <button class="btn sm borrar hidden" id="btnBorrarPub" title="Borrar esta publicación">🗑 Borrar</button>
       </div>
+      <input id="pubTitulo" class="in-nombre hidden" maxlength="60" placeholder="Nombre de la publicación" aria-label="Nombre de la publicación">
       <div id="pubVer" class="pub-texto"></div>
       <textarea id="pubEdit" class="hidden" placeholder="Escribe aquí la publicación"></textarea>
     </section>
@@ -235,7 +252,7 @@
 const SB_URL = 'https://wpbjbcabnfbfelwbhwgu.supabase.co';
 const SB_KEY = 'sb_publishable_5vi_53DOQ9NNxr5Ug8iQ_w_vf0JOZPt';
 const FN_URL = SB_URL + '/functions/v1/publicador-guardar';
-const FABRICA = { texto: '', fotos: [], grupos: [], version: '' };
+const FABRICA = { publicaciones: [], grupos: [], version: '' };
 
 const $ = s => document.querySelector(s);
 const LS_PROG = 'publicador-progreso-v1';
@@ -245,9 +262,30 @@ const esComputadora = () => matchMedia('(min-width: 900px) and (pointer: fine)')
 const esCelular = () => matchMedia('(pointer: coarse)').matches;
 
 let contenido = FABRICA;
-let prog = { clavePub: null, round: {}, filter: 'todos', currentId: null };
+// Avance de esta persona: uno por publicación { clavePub, round, currentId }
+let prog = { filter: 'todos', pubId: null, porPub: {} };
 let admin = null;            // datos mientras modificas
 let copiados = new Set();
+
+/* ---------- Publicaciones (pestañas) ---------- */
+const VACIA = { id: 'p1', titulo: 'Publicación 1', texto: '', fotos: [] };
+const pubs = () => admin ? admin.pubs : contenido.publicaciones;
+const pub = () => pubs().find(p => p.id === prog.pubId) || pubs()[0] || VACIA;
+const P = () => { const id = pub().id; return prog.porPub[id] || (prog.porPub[id] = { clavePub: null, round: {}, currentId: null }); };
+function normalizar(c) {
+  c = { ...FABRICA, ...c };
+  if (!Array.isArray(c.publicaciones) || !c.publicaciones.length)
+    c.publicaciones = [{ ...VACIA, texto: c.texto || '', fotos: c.fotos || [] }];
+  return c;
+}
+function cambiarPub(id) {
+  if (!pubs().some(p => p.id === id)) return;
+  if (admin) guardarEdicionActual();
+  prog.pubId = id; guardarProg();
+  copiados = new Set(); marcas = { revision: false, sinAnon: false };
+  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  render(); if (!admin) precargarFotos();
+}
 
 /* ---------- Utilidades ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -298,13 +336,19 @@ function copiarTexto(txt) {
 
 /* ---------- Contenido ---------- */
 function aplicarContenido(c) {
-  contenido = { ...FABRICA, ...c };
-  const k = clavePub(contenido);
-  if (prog.clavePub && prog.clavePub !== k && Object.keys(prog.round).length) {
-    prog.round = {}; prog.currentId = null;
-    toast('🆕 Hay una nueva publicación. Empieza desde el primer grupo.');
+  contenido = normalizar(c);
+  if (!contenido.publicaciones.some(p => p.id === prog.pubId)) prog.pubId = contenido.publicaciones[0].id;
+  // Si cambió el texto o las fotos de una publicación, su avance vuelve a cero
+  for (const p of contenido.publicaciones) {
+    const st = prog.porPub[p.id], k = clavePub(p);
+    if (!st) continue;
+    if (st.clavePub && st.clavePub !== k && Object.keys(st.round).length) {
+      st.round = {}; st.currentId = null;
+      if (p.id === prog.pubId) toast(`🆕 «${p.titulo}» cambió. Empieza desde el primer grupo.`);
+    }
+    st.clavePub = k;
   }
-  prog.clavePub = k;
+  P().clavePub = clavePub(pub());
   guardarProg();
   render();
   precargarFotos();
@@ -320,7 +364,7 @@ function blobDeFoto(url) {
   }
   return cacheFotos.get(url);
 }
-const precargarFotos = () => contenido.fotos.forEach(u => blobDeFoto(u).catch(() => {}));
+const precargarFotos = () => pub().fotos.forEach(u => blobDeFoto(u).catch(() => {}));
 
 async function aPng(blob) {
   const bmp = await createImageBitmap(blob);
@@ -349,7 +393,7 @@ function copiarFoto(url) {
     const item = new ClipboardItem({ 'image/png': blobDeFoto(url).then(aPng) });
     navigator.clipboard.write([item]).then(() => {
       copiados.add(url); renderAccion();
-      toast(`🖼️ Foto ${contenido.fotos.indexOf(url) + 1} copiada. Pégala en Facebook`);
+      toast(`🖼️ Foto ${pub().fotos.indexOf(url) + 1} copiada. Pégala en Facebook`);
     }).catch(() => toast('Este navegador no deja copiar fotos. Usa ⬇️ para descargarla.', 'warn'));
   } catch (e) { toast('Este navegador no deja copiar fotos. Usa ⬇️ para descargarla.', 'warn'); }
 }
@@ -362,7 +406,7 @@ function bajarArchivo(f) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 async function descargarFoto(url) {
-  const i = contenido.fotos.indexOf(url);
+  const i = pub().fotos.indexOf(url);
   try {
     const f = archivoDeFoto(await blobDeFoto(url), i);
     // En celular: el menú de compartir deja "Guardar imagen" en la galería
@@ -374,10 +418,10 @@ async function descargarFoto(url) {
   } catch (e) { toast('No se pudo descargar la foto', 'warn'); }
 }
 async function guardarFotos() {
-  if (!contenido.fotos.length) return;
+  if (!pub().fotos.length) return;
   const btn = $('#btnGuardarFotos'); btn.disabled = true;
   try {
-    const blobs = await Promise.all(contenido.fotos.map(blobDeFoto));
+    const blobs = await Promise.all(pub().fotos.map(blobDeFoto));
     const files = blobs.map(archivoDeFoto);
     if (esCelular() && navigator.canShare && navigator.canShare({ files })) {
       try { await navigator.share({ files }); return; } catch (e) { if (e?.name === 'AbortError') return; }
@@ -392,9 +436,10 @@ async function guardarFotos() {
 
 async function agregarFotosAdmin(files) {
   if (!admin) return;
-  const imgs = [...files].filter(f => f.type.startsWith('image/')).slice(0, 10 - admin.fotos.length);
+  const destino = pub();   // la publicación de la pestaña abierta
+  const imgs = [...files].filter(f => f.type.startsWith('image/')).slice(0, 10 - destino.fotos.length);
   for (const f of imgs) {
-    try { const blob = await comprimir(f); admin.fotos.push({ id: uid(), blob, preview: URL.createObjectURL(blob) }); }
+    try { const blob = await comprimir(f); destino.fotos.push({ id: uid(), blob, preview: URL.createObjectURL(blob) }); }
     catch (e) { toast('No se pudo leer una foto', 'warn'); }
   }
   if (imgs.length) renderFotos();
@@ -403,21 +448,23 @@ async function agregarFotosAdmin(files) {
 /* ---------- Progreso de cada persona ---------- */
 const grupos = () => contenido.grupos;
 const byId = id => grupos().find(g => g.id === id);
-const estado = id => prog.round[id]?.status || 'pendiente';
+const estado = id => P().round[id]?.status || 'pendiente';
 const siguiente = () => grupos().find(g => estado(g.id) === 'pendiente');
 function abierto() {
-  if (prog.currentId && estado(prog.currentId) === 'abierto' && byId(prog.currentId)) return byId(prog.currentId);
+  const cur = P().currentId;
+  if (cur && estado(cur) === 'abierto' && byId(cur)) return byId(cur);
   return grupos().find(g => estado(g.id) === 'abierto');
 }
 
 function abrir(id, ev) {
   const g = byId(id); if (!g) return;
-  const hay = contenido.texto.trim().length > 0;
-  if (hay) copiarTexto(contenido.texto);
+  const texto = pub().texto || '';
+  const hay = texto.trim().length > 0;
+  if (hay) copiarTexto(texto);
   copiados = new Set(hay ? ['texto'] : []);
-  if (prog.currentId !== id) marcas = { revision: false, sinAnon: false };
-  prog.round[id] = { status: 'abierto' };
-  prog.currentId = id;
+  if (P().currentId !== id) marcas = { revision: false, sinAnon: false };
+  P().round[id] = { status: 'abierto' };
+  P().currentId = id;
   guardarProg();
   if (esComputadora() && ev) {
     // En computadora: Facebook se abre en una ventana al lado
@@ -441,35 +488,64 @@ function enviarReporte(g, modo) {
       resultado: marcas.revision ? 'revision' : 'directo',
       sin_anonimo_celular: marcas.sinAnon,
       dispositivo: esCelular() ? 'celular' : 'computadora',
-      version: contenido.version || null
+      version: contenido.version || null,
+      publicacion_id: pub().id
     }),
     keepalive: true
   }).catch(() => {});
 }
 function publicado(id, modo) {
   const g = byId(id); if (g) enviarReporte(g, modo);
-  prog.round[id] = { status: 'publicado', mode: modo, time: Date.now(), revision: marcas.revision, sinAnon: marcas.sinAnon };
+  P().round[id] = { status: 'publicado', mode: modo, time: Date.now(), revision: marcas.revision, sinAnon: marcas.sinAnon };
   marcas = { revision: false, sinAnon: false };
-  prog.currentId = null; guardarProg(); render();
+  P().currentId = null; guardarProg(); render();
 }
-function saltar(id) { prog.round[id] = { status: 'omitido' }; prog.currentId = null; guardarProg(); render(); }
-function deshacer(id) { delete prog.round[id]; guardarProg(); render(); }
-function reiniciar() { prog.round = {}; prog.currentId = null; guardarProg(); render(); toast('↻ Listo, todos pendientes'); }
+function saltar(id) { P().round[id] = { status: 'omitido' }; P().currentId = null; guardarProg(); render(); }
+function deshacer(id) { delete P().round[id]; guardarProg(); render(); }
+function reiniciar() { P().round = {}; P().currentId = null; guardarProg(); render(); toast('↻ Listo, todos pendientes'); }
 
 /* ---------- Modo modificar ---------- */
 function entrarAdmin(codigo) {
   admin = {
     codigo,
-    fotos: contenido.fotos.map(url => ({ id: uid(), url, preview: url })),
+    pubs: contenido.publicaciones.map(p => ({
+      id: p.id, titulo: p.titulo, texto: p.texto || '',
+      fotos: (p.fotos || []).map(url => ({ id: uid(), url, preview: url }))
+    })),
     grupos: contenido.grupos.map(g => ({ ...g }))
   };
-  $('#pubEdit').value = contenido.texto;
   render();
   $('#pubEdit').focus();
 }
+// Guarda en memoria lo escrito en la pestaña abierta antes de cambiar de pestaña
+function guardarEdicionActual() {
+  if (!admin) return;
+  const p = pub();
+  p.texto = $('#pubEdit').value;
+  p.titulo = $('#pubTitulo').value.trim() || p.titulo;
+}
+function nuevaPub() {
+  if (admin.pubs.length >= 10) return toast('Máximo 10 publicaciones', 'warn');
+  guardarEdicionActual();
+  const n = admin.pubs.length + 1;
+  const p = { id: 'p' + uid(), titulo: `Publicación ${n}`, texto: '', fotos: [] };
+  admin.pubs.push(p);
+  cambiarPub(p.id);
+  $('#pubTitulo').focus(); $('#pubTitulo').select();
+}
+function borrarPub() {
+  if (admin.pubs.length <= 1) return toast('Debe quedar al menos una publicación', 'warn');
+  const i = admin.pubs.findIndex(p => p.id === pub().id);
+  admin.pubs.splice(i, 1);
+  prog.pubId = admin.pubs[Math.max(0, i - 1)].id;
+  render();
+  toast('Publicación quitada. Se borra de verdad al guardar.');
+}
 function salirAdmin() {
-  if (admin) admin.fotos.forEach(f => { if (f.blob) URL.revokeObjectURL(f.preview); });
-  admin = null; render();
+  if (admin) admin.pubs.forEach(p => p.fotos.forEach(f => { if (f.blob) URL.revokeObjectURL(f.preview); }));
+  admin = null;
+  if (!pubs().some(p => p.id === prog.pubId)) prog.pubId = pubs()[0]?.id || null;
+  render();
 }
 async function llamarServidor(datos, archivos = []) {
   const fd = new FormData();
@@ -484,18 +560,23 @@ async function guardarCambios() {
   const btn = $('#btnGuardar');
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
+    guardarEdicionActual();
     const archivos = [];
-    const fotos = admin.fotos.map((f, i) => {
-      if (f.url) return { url: f.url };
-      const nombre = 'foto' + i; archivos.push([nombre, f.blob]); return { archivo: nombre };
-    });
+    const publicaciones = admin.pubs.map((p, pi) => ({
+      id: p.id,
+      titulo: (p.titulo || '').trim() || `Publicación ${pi + 1}`,
+      texto: p.texto,
+      fotos: p.fotos.map((f, i) => {
+        if (f.url) return { url: f.url };
+        const nombre = `foto_${pi}_${i}`; archivos.push([nombre, f.blob]); return { archivo: nombre };
+      })
+    }));
     const nuevoCodigo = $('#nuevoCodigo').value.trim();
     const res = await llamarServidor({
       accion: 'guardar',
       codigo: admin.codigo,
       nuevoCodigo,
-      texto: $('#pubEdit').value,
-      fotos,
+      publicaciones,
       grupos: admin.grupos.map(g => ({ id: g.id, url: g.url, nombre: (g.nombre || '').trim() || 'Grupo' }))
     }, archivos);
     salirAdmin();
@@ -543,12 +624,35 @@ function render() {
   $('#cardCodigo').classList.toggle('hidden', !ed);
   if (!ed) $('#nuevoCodigo').value = '';
   $('#pubEdit').classList.toggle('hidden', !ed);
+  $('#pubTitulo').classList.toggle('hidden', !ed);
+  $('#btnBorrarPub').classList.toggle('hidden', !ed);
   $('#pubVer').classList.toggle('hidden', ed);
   $('#btnCopiarTexto').classList.toggle('hidden', ed);
+  const p = pub();
+  $('#pubNombre').textContent = p.titulo || 'Publicación';
+  if (ed) {
+    if ($('#pubEdit').value !== p.texto) $('#pubEdit').value = p.texto;
+    if ($('#pubTitulo').value !== p.titulo) $('#pubTitulo').value = p.titulo;
+  }
   const pv = $('#pubVer');
-  pv.textContent = contenido.texto || (cargando ? 'Cargando…' : 'Todavía no hay publicación');
-  pv.classList.toggle('vacio', !contenido.texto);
-  renderTotal(); renderProgreso(); renderFotos(); renderLista(); renderAccion();
+  pv.textContent = p.texto || (cargando ? 'Cargando…' : 'Esta publicación todavía no tiene texto');
+  pv.classList.toggle('vacio', !p.texto);
+  renderTabs(); renderTotal(); renderProgreso(); renderFotos(); renderLista(); renderAccion();
+}
+
+function renderTabs() {
+  const activa = pub().id;
+  const n = grupos().length;
+  $('#pestanas').innerHTML = pubs().map(p => {
+    let c = '';
+    if (!admin) {
+      const r = prog.porPub[p.id]?.round || {};
+      const hechos = grupos().filter(g => r[g.id]?.status === 'publicado').length;
+      c = `<span class="c">${hechos}/${n}</span>`;
+      if (n && hechos === n) return `<button class="tab listo ${p.id === activa ? 'on' : ''}" data-pub="${esc(p.id)}"><span class="t">${esc(p.titulo)}</span><span class="c">✓</span></button>`;
+    }
+    return `<button class="tab ${p.id === activa ? 'on' : ''}" data-pub="${esc(p.id)}"><span class="t">${esc(p.titulo)}</span>${c}</button>`;
+  }).join('') + (admin && admin.pubs.length < 10 ? `<button class="tab nueva" id="btnNuevaPub">➕ Nueva</button>` : '');
 }
 
 function renderTotal() {
@@ -567,7 +671,7 @@ function renderProgreso() {
 }
 
 function renderFotos() {
-  const lista = admin ? admin.fotos : contenido.fotos.map(url => ({ url, preview: url }));
+  const lista = admin ? pub().fotos : pub().fotos.map(url => ({ url, preview: url }));
   $('#cardFotos').classList.toggle('hidden', !admin && !lista.length);
   $('#btnGuardarFotos').classList.toggle('hidden', !!admin);
   $('#agregarFotos').classList.toggle('hidden', !admin || lista.length >= 10);
@@ -594,7 +698,7 @@ function renderLista() {
     return true;
   });
   cont.innerHTML = lista.length ? lista.map(({ g, i, e }) => {
-    const r = prog.round[g.id];
+    const r = P().round[g.id];
     let der;
     if (e === 'pendiente') der = `<a class="btn primary sm" href="${esc(g.url)}" target="_blank" rel="noopener" data-act="abrir">Abrir</a>`;
     else if (e === 'abierto') der = (abierto()?.id === g.id)
@@ -617,7 +721,7 @@ function renderAccion() {
       <div class="grande">${esc(ab.nombre)}</div>
       <div class="copias">
         <button class="btn sm ghost ${copiados.has('texto') ? 'hecho' : ''}" data-act="copiarTexto">📋 Texto</button>
-        ${contenido.fotos.map((u, i) => `<button class="btn sm ghost ${copiados.has(u) ? 'hecho' : ''}" data-act="copiarFoto" data-url="${esc(u)}">🖼️ Foto ${i + 1}</button>`).join('')}
+        ${pub().fotos.map((u, i) => `<button class="btn sm ghost ${copiados.has(u) ? 'hecho' : ''}" data-act="copiarFoto" data-url="${esc(u)}">🖼️ Foto ${i + 1}</button>`).join('')}
         <a class="btn sm ghost" href="${esc(ab.url)}" target="_blank" rel="noopener" data-act="abrir" data-id="${esc(ab.id)}">↗ Reabrir</a>
       </div>
       <div class="marcas">
@@ -654,15 +758,15 @@ function accion(act, id, btn, ev) {
   else if (act === 'saltar') saltar(id);
   else if (act === 'elegir') {
     // Un grupo que quedó "Abierto": pasarlo al panel para marcarlo
-    if (prog.currentId !== id) marcas = { revision: false, sinAnon: false };
-    prog.currentId = id; guardarProg(); render();
+    if (P().currentId !== id) marcas = { revision: false, sinAnon: false };
+    P().currentId = id; guardarProg(); render();
     $('#accion').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   else if (act === 'deshacer') deshacer(id);
   else if (act === 'reiniciar') confirmar(btn, reiniciar);
   else if (act === 'copiarTexto') {
-    if (!contenido.texto.trim()) return toast('No hay texto para copiar', 'warn');
-    copiarTexto(contenido.texto); copiados.add('texto'); renderAccion(); toast('📋 Texto copiado');
+    if (!(pub().texto || '').trim()) return toast('No hay texto para copiar', 'warn');
+    copiarTexto(pub().texto); copiados.add('texto'); renderAccion(); toast('📋 Texto copiado');
   }
   else if (act === 'copiarFoto') copiarFoto(btn.dataset.url);
 }
@@ -696,13 +800,26 @@ $('#btnCopiarTexto').addEventListener('click', () => accion('copiarTexto'));
 $('#btnGuardarFotos').addEventListener('click', guardarFotos);
 
 // Fotos en modo modificar
-$('#inputFotos').addEventListener('change', e => { agregarFotosAdmin(e.target.files); e.target.value = ''; });
+$('#inputFotos').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; agregarFotosAdmin(fs); });
 $('#fotos').addEventListener('click', e => {
   const c = e.target.closest('[data-copiar]'); if (c && !admin) return copiarFoto(c.dataset.copiar);
   const d = e.target.closest('[data-bajar]'); if (d && !admin) return descargarFoto(d.dataset.bajar);
   const q = e.target.closest('[data-quitar]'); if (!q || !admin) return;
-  admin.fotos = admin.fotos.filter(f => f.id !== q.dataset.quitar); renderFotos();
+  const p = pub(); p.fotos = p.fotos.filter(f => f.id !== q.dataset.quitar); renderFotos();
 });
+
+// Pestañas
+$('#pestanas').addEventListener('click', e => {
+  if (e.target.closest('#btnNuevaPub')) return nuevaPub();
+  const t = e.target.closest('[data-pub]'); if (t) cambiarPub(t.dataset.pub);
+});
+$('#pubEdit').addEventListener('input', e => { if (admin) pub().texto = e.target.value; });
+$('#pubTitulo').addEventListener('input', e => {
+  if (!admin) return;
+  pub().titulo = e.target.value; $('#pubNombre').textContent = e.target.value || 'Publicación'; renderTabs();
+});
+$('#btnBorrarPub').addEventListener('click', e => confirmar(e.currentTarget, borrarPub, '¿Borrar? Toca otra vez'));
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== pub().id) cambiarPub(h); });
 document.addEventListener('paste', e => {
   if (!admin) return;
   const imgs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
@@ -743,7 +860,7 @@ $('#formCodigo').addEventListener('submit', async e => {
 /* ---------- Inicio ---------- */
 async function cargarContenido() {
   try {
-    const r = await fetch(`${SB_URL}/rest/v1/publicador_contenido?id=eq.1&select=texto,fotos,grupos,version`, {
+    const r = await fetch(`${SB_URL}/rest/v1/publicador_contenido?id=eq.1&select=texto,fotos,publicaciones,grupos,version`, {
       headers: { apikey: SB_KEY }, cache: 'no-store'
     });
     if (!r.ok) throw new Error();
@@ -757,7 +874,17 @@ async function cargarContenido() {
     toast('⚠️ No se pudo cargar la publicación. Revisa tu internet.', 'warn');
   }
 }
-const p = leer(LS_PROG); if (p) prog = { ...prog, ...p };
+const guardado = leer(LS_PROG);
+if (guardado) {
+  prog.filter = guardado.filter || 'todos';
+  prog.pubId = guardado.pubId || null;
+  prog.porPub = guardado.porPub || {};
+  // Avance de la versión anterior (una sola publicación): pasa a la Publicación 1
+  if (guardado.round && !prog.porPub.p1)
+    prog.porPub.p1 = { clavePub: guardado.clavePub || null, round: guardado.round, currentId: guardado.currentId || null };
+}
+// Link directo a una pestaña: …vercel.app/#p2
+if (location.hash.length > 1) prog.pubId = location.hash.slice(1);
 const cache = leer(LS_CACHE);
 if (cache) { cargando = false; aplicarContenido(cache); cargando = true; } else render();
 cargarContenido();
